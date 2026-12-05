@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>예약 에이전트 시뮬레이터 · 한국AI통신</title>
+<style>
+  :root {
+    --bg: #f2f4f6; --panel: #fff; --ink: #191f28; --sub: #6b7684; --line: #e5e8eb;
+    --blue: #3182f6; --blue-weak: #e8f3ff; --green: #03b26c; --green-weak: #e5f8ef; --amber: #ff9f00; --red: #f04452;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  header h1 small { color: var(--sub); font-weight: 500; margin-left: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--bg); color: var(--sub); font-size: 13px; }
+  .pill b { color: var(--ink); }
+  .pill.open { background: var(--green-weak); color: var(--green); }
+  .pill.closed { background: #fff0e0; color: #c26e00; }
+  .spacer { flex: 1; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 7px 12px; background: var(--bg); color: var(--ink); cursor: pointer; }
+  button:hover { filter: brightness(0.96); }
+  button.primary { background: var(--blue); color: #fff; font-weight: 600; }
+  button.weak { background: var(--blue-weak); color: var(--blue); font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  select, input { font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: #fff; }
+
+  main { display: grid; grid-template-columns: 380px 1fr 360px; gap: 16px; padding: 16px 20px 40px; align-items: start; }
+  @media (max-width: 1200px) { main { grid-template-columns: 380px 1fr; } .col3 { grid-column: 1 / -1; } }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 18px; padding: 16px; }
+  .card + .card { margin-top: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .card h2 small { color: var(--sub); font-weight: 500; font-size: 12px; }
+
+  /* 손님 휴대폰 */
+  .phone { background: #111; border-radius: 34px; padding: 12px; }
+  .screen { background: #fff; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; height: 640px; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border-radius: 0; background: #fff; padding: 12px; color: var(--sub); font-weight: 600; }
+  .tabs button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+  .who { padding: 8px 14px; font-size: 12px; color: var(--sub); display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+  .who input { width: 130px; padding: 3px 8px; font-size: 12px; }
+  .log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #fafbfc; }
+  .bubble { max-width: 86%; padding: 9px 12px; border-radius: 16px; white-space: pre-wrap; word-break: keep-all; font-size: 13.5px; }
+  .bubble.agent { background: #fff; border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .bubble.agent::before { content: "🤖 에이전트 음성"; display: block; font-size: 11px; color: var(--sub); margin-bottom: 2px; }
+  .bubble.sms-in { background: #fff; border: 1px solid var(--line); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .bubble.me { background: #fee500; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .bubble.key { background: var(--ink); color: #fff; align-self: flex-end; font-weight: 700; font-family: var(--mono); }
+  .sys { align-self: center; font-size: 12px; color: var(--sub); background: var(--bg); padding: 3px 10px; border-radius: 99px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 14px 6px; }
+  .keypad button { padding: 10px 0; font-size: 18px; font-weight: 600; background: var(--bg); border-radius: 12px; }
+  .keypad button:disabled { opacity: .3; }
+  .callbar { display: flex; gap: 6px; padding: 6px 14px 14px; }
+  .callbar button { flex: 1; }
+  .call-btn { background: var(--green); color: #fff; font-weight: 700; }
+  .end-btn { background: var(--red); color: #fff; font-weight: 700; }
+  .smsbar { display: flex; gap: 6px; padding: 10px; border-top: 1px solid var(--line); }
+  .smsbar input { flex: 1; border-radius: 99px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px 0; }
+  .chips button { padding: 4px 10px; font-size: 12px; border-radius: 99px; }
+  .waiting { font-size: 12px; color: var(--blue); padding: 0 14px; min-height: 18px; }
+
+  /* 서버 기록 */
+  .api { font-family: var(--mono); font-size: 12px; }
+  .api-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .api-item .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+  .tag.post { background: var(--blue-weak); color: var(--blue); }
+  .tag.dry { background: var(--bg); color: var(--sub); }
+  .tag.voiceml { background: #f3eaff; color: #7a3ff2; }
+  .tag.webhook { background: var(--green-weak); color: var(--green); }
+  .api-item pre { margin: 0; white-space: pre-wrap; word-break: break-all; color: #333d4b; }
+  .flow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-bottom: 12px; }
+  .flow span { background: var(--bg); padding: 3px 8px; border-radius: 8px; }
+  .flow span.on { background: var(--blue); color: #fff; }
+
+  /* 업장 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--sub); font-weight: 500; font-size: 12px; }
+  tr.canceled td { color: #b0b8c1; text-decoration: line-through; }
+  .owner-msg { background: var(--bg); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; white-space: pre-wrap; margin-bottom: 8px; }
+  .owner-msg small { display: block; color: var(--sub); margin-bottom: 4px; }
+  .empty { color: var(--sub); font-size: 13px; padding: 8px 0; }
+  .note { font-size: 12px; color: var(--sub); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="biz">예약 에이전트 <small>시뮬레이터</small></h1>
+  <span class="pill" id="clock">시각 —</span>
+  <span class="pill" id="openPill">—</span>
+  <select id="clockPreset" title="시뮬레이션 시각">
+    <option value="">현재 시각</option>
+    <option value="2026-12-07T22:30:00+09:00" selected>월요일 밤 10:30 (영업 끝)</option>
+    <option value="2026-12-07T14:00:00+09:00">월요일 낮 2:00 (영업 중)</option>
+    <option value="2026-12-13T11:00:00+09:00">일요일 오전 11:00 (휴무)</option>
+    <option value="2026-12-08T09:00:00+09:00">화요일 아침 9:00</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="weak" id="reportBtn" title="사장님 휴대폰으로 운영 리포트 발송">📋 아침 리포트 보내기</button>
+  <button id="forgedBtn" title="서명이 틀린 웹훅을 보내 거절되는지 확인">🔒 가짜 웹훅 시험</button>
+  <button id="demoBtn" class="primary">▶ 자동 데모</button>
+  <button id="resetBtn">초기화</button>
+</header>
+
+<main>
+  <!-- 1. 손님 휴대폰 -->
+  <section>
+    <div class="phone">
+      <div class="screen">
+        <div class="tabs"><button id="tabCall" class="on">📞 전화</button><button id="tabSms">💬 문자</button></div>
+        <div class="who">손님 번호 <input id="caller" value="01055556666" /> → 업장 <b id="bizNumber"></b></div>
+
+        <div id="callView" style="display:flex;flex-direction:column;flex:1;min-height:0">
+          <div class="log" id="callLog"><div class="sys">전화 걸기를 누르면 업장 번호로 전화가 걸려요</div></div>
+          <div class="waiting" id="waiting"></div>
+          <div class="keypad" id="keypad"></div>
+          <div class="callbar">
+            <button class="call-btn" id="callBtn">📞 전화 걸기</button>
+            <button id="silentBtn" disabled title="Gather 시간 초과 흉내">⏱ 무응답</button>
+            <button class="end-btn" id="endBtn" disabled>끊기</button>
+          </div>
+        </div>
+
+        <div id="smsView" style="display:none;flex-direction:column;flex:1;min-height:0">
+          <div class="log" id="smsLog"></div>
+          <div class="chips">
+            <button>예약</button><button>펌 내일 오후 2시</button><button>확인</button><button>변경</button><button>취소</button><button>주차 되나요?</button><button>네</button>
+          </div>
+          <form class="smsbar" id="smsForm"><input id="smsInput" placeholder="문자 보내기" autocomplete="off" /><button class="primary">보내기</button></form>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 6px 0"><label><input type="checkbox" id="speak" /> 🔊 에이전트 말을 소리로 읽기 (브라우저 음성)</label></p>
+  </section>
+
+  <!-- 2. 에이전트 서버 기록 -->
+  <section class="card">
+    <h2>에이전트 서버 <small id="modeNote"></small></h2>
+    <div class="flow" id="flow">
+      <span data-s="start">인사·메뉴</span>→<span data-s="service">항목</span>→<span data-s="day">날짜</span>→<span data-s="time">시간</span>→<span data-s="confirm">확인</span>→<span data-s="done">저장·확인 문자</span>
+    </div>
+    <div class="api" id="apiLog"></div>
+  </section>
+
+  <!-- 3. 업장 -->
+  <section class="col3">
+    <div class="card">
+      <h2>📒 예약 장부 <small id="resCount"></small></h2>
+      <div id="resTable"></div>
+    </div>
+    <div class="card">
+      <h2>📱 사장님 휴대폰 <small id="ownerNum"></small></h2>
+      <div id="ownerQueue"></div>
+      <div id="ownerLog"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const api = (path, body) => fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json());
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let state = null;
+const traffic = []; // 서버로 들어간 웹훅 + 나온 VoiceML (화면 기록용)
+const mySms = [];   // 시뮬레이터에서 손님이 보낸 문자
+
+// ── 시계 ──
+async function setClock(v) { await api("/sim/clock", { now: v || null }); await refresh(); }
+$("clockPreset").onchange = (e) => setClock(e.target.value);
+
+// ── 상태 그리기 ──
+async function refresh() {
+  state = await api("/sim/state");
+  const b = state.business;
+  $("biz").innerHTML = `${esc(b.name)} 예약 에이전트 <small>시뮬레이터</small>`;
+  $("bizNumber").textContent = b.phoneNumber;
+  $("ownerNum").textContent = b.ownerPhone;
+  const d = new Date(state.now);
+  $("clock").innerHTML = `🕐 <b>${d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" })}</b>`;
+  $("openPill").className = "pill " + (state.open ? "open" : "closed");
+  $("openPill").textContent = state.open ? "영업 중" : "영업시간 밖";
+  $("modeNote").textContent = state.dryRun ? "드라이런 — 실제로 보내지 않고 보낼 요청만 기록" : "실제 발송";
+
+  // 예약 장부
+  const rs = [...state.reservations].sort((a, c) => (a.date + a.time).localeCompare(c.date + c.time));
+  $("resCount").textContent = `${rs.filter((r) => r.status === "confirmed").length}건`;
+  $("resTable").innerHTML = rs.length
+    ? `<table><tr><th>번호</th><th>일시</th><th>항목</th><th>손님</th><th>경로</th></tr>${rs.map((r) => `<tr class="${r.status}"><td>${r.code}</td><td>${r.date.slice(5).replace("-", "/")} ${r.time}</td><td>${esc(r.serviceName)}</td><td>…${r.phone.slice(-4)}</td><td>${r.channel === "phone" ? "📞" : "💬"}</td></tr>`).join("")}</table>`
+    : `<div class="empty">아직 예약이 없어요</div>`;
+
+  // 사장님 휴대폰
+  const owner = state.outbox.filter((m) => m.body.To === b.ownerPhone);
+  $("ownerQueue").innerHTML = state.ownerQueue.length
+    ? `<div class="owner-msg" style="background:#fff7e6"><small>🌙 영업시간 밖이라 보류 중 (아침 리포트에 묶어 보냄)</small>${state.ownerQueue.map((q) => "· " + esc(q.text)).join("\n")}</div>` : "";
+  $("ownerLog").innerHTML = owner.length
+    ? owner.slice().reverse().map((m) => `<div class="owner-msg"><small>${new Date(m.at).toLocaleTimeString("ko-KR")} 받은 문자</small>${esc(m.body.Body)}</div>`).join("")
+    : (state.ownerQueue.length ? "" : `<div class="empty">받은 알림이 없어요</div>`);
+
+  renderSms();
+  renderApi();
+}
+
+function renderApi() {
+  const items = [
+    ...traffic,
+    ...state.outbox.map((m) => ({ kind: "api", at: m.at, m })),
+  ].sort((a, c) => a.at.localeCompare(c.at)).slice(-40).reverse();
+  $("apiLog").innerHTML = items.length ? items.map((it) => {
+    if (it.kind === "api") {
+      const m = it.m;
+      return `<div class="api-item"><div class="head"><span class="tag post">${m.method}</span><b>${esc(m.path)}</b>${m.dryRun ? '<span class="tag dry">드라이런</span>' : ""}<span class="note">한국AI통신 API 호출</span></div><pre>${esc(JSON.stringify(m.body, null, 2))}</pre></div>`;
+    }
+    return `<div class="api-item"><div class="head"><span class="tag ${it.tag}">${it.label}</span><b>${esc(it.title)}</b><span class="note">${esc(it.note ?? "")}</span></div><pre>${esc(it.text)}</pre></div>`;
+  }).join("") : `<div class="empty">전화를 걸거나 문자를 보내면, 한국AI통신과 주고받는 웹훅·VoiceML·API 요청이 여기에 보여요.</div>`;
+}
+
+// ── 전화 ──
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
+$("keypad").innerHTML = KEYS.map((k) => `<button data-k="${k}" disabled>${k}</button>`).join("");
+$("keypad").onclick = (e) => { const k = e.target.dataset.k; if (k) press(k); };
+
+let call = null; // { id, verbs, pc, gather }
+function callLine(cls, text) {
+  const el = document.createElement("div");
+  el.className = cls === "sys" ? "sys" : "bubble " + cls;
+  el.textContent = text;
+  $("callLog").appendChild(el);
+  $("callLog").scrollTop = 1e9;
+  if (cls === "agent" && $("speak").checked && "speechSynthesis" in window) {
+    const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR"; speechSynthesis.speak(u);
+  }
+}
+function setKeys(on) {
+  document.querySelectorAll("#keypad button").forEach((b) => (b.disabled = !on));
+  $("silentBtn").disabled = !on;
+  $("waiting").textContent = on ? "⌨️ 키패드 입력을 기다리는 중 (Gather)" : "";
+}
+function markFlow(step) {
+  document.querySelectorAll("#flow span").forEach((s) => s.classList.toggle("on", s.dataset.s === step));
+}
+
+async function voiceRequest(payload, title) {
+  const out = await api("/sim/voice", { callId: call.id, from: $("caller").value, ...payload });
+  const params = payload.digits !== undefined ? `Digits=${payload.digits}` : "";
+  traffic.push({ kind: "t", at: out.at0, tag: "webhook", label: "웹훅 →", title, note: `서명(X-Signature) 검증 → HTTP ${out.status}`, text: `From=${$("caller").value}&To=${state.business.phoneNumber}${params ? "&" + params : ""}` });
+  traffic.push({ kind: "t", at: out.at1, tag: "voiceml", label: "← VoiceML", title: "응답 XML", text: out.text.replace(/^<\?xml[^>]*\?>/, "").replace(/></g, ">\n<") });
+  const doc = new DOMParser().parseFromString(out.text, "application/xml");
+  const step = new URL((payload.url || "http://x/voice?step=start")).searchParams.get("step");
+  markFlow(step || "start");
+  return [...doc.documentElement.children];
+}
+
+async function run(verbs) {
+  for (let i = 0; i < verbs.length; i++) {
+    const v = verbs[i];
+    if (v.tagName === "Say") { callLine("agent", v.textContent); await sleep(250); }
+    else if (v.tagName === "Gather") {
+      for (const c of v.children) if (c.tagName === "Say") { callLine("agent", c.textContent); await sleep(250); }
+      call.gather = { action: v.getAttribute("action"), rest: verbs.slice(i + 1) };
+      setKeys(true);
+      await refresh();
+      return;
+    } else if (v.tagName === "Redirect") { return run(await voiceRequest({ url: v.textContent }, "/voice/step (Redirect)")); }
+    else if (v.tagName === "Dial") { callLine("sys", `☎️ 직원 번호 ${v.textContent}로 연결 (Dial)`); }
+    else if (v.tagName === "Pause") { await sleep(300); }
+    else if (v.tagName === "Hangup") { break; }
+  }
+  if (verbs.some((v) => v.tagName === "Hangup") && /확정/.test(verbs.map((v) => v.textContent).join(""))) markFlow("done");
+  endCall("통화 종료");
+}
+
+async function press(k) {
+  if (!call?.gather) return;
+  setKeys(false);
+  callLine("key", k);
+  const action = call.gather.action;
+  call.gather = null;
+  await run(await voiceRequest({ url: action, digits: k }, "/voice/step (Gather action)"));
+}
+
+async function startCall() {
+  $("callLog").innerHTML = "";
+  call = { id: "CA-sim-" + Math.random().toString(36).slice(2, 8) };
+  $("callBtn").disabled = true; $("endBtn").disabled = false;
+  callLine("sys", `📞 ${state.business.phoneNumber}로 거는 중…`);
+  await run(await voiceRequest({}, "/voice (전화 수신)"));
+}
+function endCall(msg) {
+  setKeys(false);
+  if (call) callLine("sys", msg);
+  call = null;
+  $("callBtn").disabled = false; $("endBtn").disabled = true;
+  refresh();
+}
+$("callBtn").onclick = startCall;
+$("endBtn").onclick = () => endCall("손님이 끊음");
+$("silentBtn").onclick = async () => { const rest = call.gather.rest; call.gather = null; setKeys(false); callLine("sys", "⏱ 입력 없음"); await run(rest); };
+
+// ── 문자 ──
+function renderSms() {
+  const me = $("caller").value;
+  const items = [
+    ...mySms.filter((m) => m.from === me).map((m) => ({ at: m.at, cls: "me", text: m.text })),
+    ...state.outbox.filter((m) => m.body.To === me).map((m) => ({ at: m.at, cls: "sms-in", text: m.body.Body ?? "[알림톡] " + JSON.stringify(m.body.Kakao) })),
+  ].sort((a, c) => a.at.localeCompare(c.at));
+  $("smsLog").innerHTML = items.length ? items.map((i) => `<div class="bubble ${i.cls}">${esc(i.text)}</div>`).join("") : `<div class="sys">업장 번호로 문자를 보내 보세요</div>`;
+  $("smsLog").scrollTop = 1e9;
+}
+async function sendSms(text) {
+  if (!text.trim()) return;
+  const mine = { from: $("caller").value, text, at: "9999" }; // 서버 시각을 받기 전까지는 맨 아래
+  mySms.push(mine);
+  renderSms();
+  const out = await api("/sim/sms", { from: $("caller").value, text });
+  mine.at = out.at0;
+  traffic.push({ kind: "t", at: out.at0, tag: "webhook", label: "웹훅 →", title: "/sms (message.received)", note: `서명·Timestamp 검증 → HTTP ${out.status}`, text: `From=${$("caller").value}&Status=received&Body=${text}` });
+  await refresh();
+}
+$("smsForm").onsubmit = (e) => { e.preventDefault(); sendSms($("smsInput").value); $("smsInput").value = ""; };
+document.querySelector(".chips").onclick = (e) => { if (e.target.tagName === "BUTTON") sendSms(e.target.textContent); };
+$("caller").onchange = refresh;
+
+function tab(which) {
+  $("tabCall").classList.toggle("on", which === "call");
+  $("tabSms").classList.toggle("on", which === "sms");
+  $("callView").style.display = which === "call" ? "flex" : "none";
+  $("smsView").style.display = which === "sms" ? "flex" : "none";
+}
+$("tabCall").onclick = () => tab("call");
+$("tabSms").onclick = () => tab("sms");
+
+// ── 기타 버튼 ──
+$("reportBtn").onclick = async () => { await api("/sim/report", {}); await refresh(); };
+$("forgedBtn").onclick = async () => {
+  const r = await api("/sim/forged", {});
+  traffic.push({ kind: "t", at: new Date().toISOString(), tag: "webhook", label: "웹훅 →", title: "/sms (서명 위조)", note: `→ HTTP ${r.status} 거절`, text: "X-Signature: forged" });
+  renderApi();
+};
+$("resetBtn").onclick = async () => { await api("/sim/reset", {}); traffic.length = 0; mySms.length = 0; $("callLog").innerHTML = ""; await setClock($("clockPreset").value); };
+
+// ── 자동 데모 (?demo=1 로 열어도 시작) ──
+async function waitKeys() { for (let i = 0; i < 100 && !call?.gather; i++) await sleep(100); }
+// ?demo=1&stop=call|sms 로 열면 그 장면에서 멈춤 (README 캡처용)
+const stopAt = new URLSearchParams(location.search).get("stop");
+const fast = new URLSearchParams(location.search).has("fast");
+async function demo() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, fast ? 30 : ms));
+  const done = () => { $("demoBtn").disabled = false; document.title = "데모 완료"; };
+  $("demoBtn").disabled = true;
+  await api("/sim/reset", {}); traffic.length = 0; mySms.length = 0;
+  $("clockPreset").value = "2026-12-07T22:30:00+09:00"; await setClock($("clockPreset").value);
+  $("caller").value = "01055556666";
+  tab("call"); await startCall();
+  for (const k of ["1", "1", "1", "3", "1"]) { await waitKeys(); await sleep(1400); await press(k); }
+  await sleep(1800);
+  if (stopAt === "call") return done();
+  tab("sms");
+  for (const t of ["변경", "2", "3", "네"]) { await sleep(1300); await sendSms(t); }
+  await sleep(1300);
+  if (stopAt === "sms") return done();
+  $("caller").value = "01077778888"; await refresh();
+  for (const t of ["주차 되나요?", "펌 내일 오후 2시 가능해요?", "네"]) { await sleep(1300); await sendSms(t); }
+  await sleep(1500);
+  $("clockPreset").value = "2026-12-08T09:00:00+09:00"; await setClock($("clockPreset").value);
+  await sleep(800);
+  await api("/sim/report", {}); await refresh();
+  done();
+}
+$("demoBtn").onclick = demo;
+
+(async () => {
+  await setClock($("clockPreset").value);
+  if (new URLSearchParams(location.search).has("demo")) demo();
+})();
+</script>
+</body>
+</html>

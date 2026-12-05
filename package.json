@@ -1,0 +1,16 @@
+{
+  "name": "koreaaitel-reservation-agent",
+  "version": "1.0.0",
+  "description": "한국AI통신 전화·문자 예약 접수 에이전트 — 업장 설정 파일만 바꾸면 바로 쓰는 예약 + 확인 문자 + FAQ 응대",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "sim": "SIMULATOR=1 node --env-file-if-exists=.env src/index.js",
+    "demo": "node scripts/demo.mjs",
+    "test": "node --test test/*.test.js",
+    "check-config": "node scripts/check-config.mjs",
+    "setup-number": "node --env-file-if-exists=.env scripts/setup-number.mjs"
+  }
+}
