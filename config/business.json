@@ -22,6 +22,10 @@
   "bookingWindowDays": 14,
   "minLeadMinutes": 60,
 
+  "reportTime": "09:00",
+  "reminderTime": "18:00",
+  "retentionDays": 90,
+
   "services": [
     { "id": "cut", "name": "커트", "minutes": 30 },
     { "id": "perm", "name": "펌", "minutes": 120 },

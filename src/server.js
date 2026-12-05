@@ -20,6 +20,7 @@ import { handleSms } from "./sms-flow.js";
 import { sendDailyReport } from "./notify.js";
 import { isFreshTimestamp, signWebhook, verifyWebhook } from "./koreaaitel.js";
 import { isOpenNow } from "./schedule.js";
+import { adminRoutes } from "./admin.js";
 
 const SIM_HTML = fileURLToPath(new URL("../public/simulator.html", import.meta.url));
 
@@ -32,11 +33,11 @@ export function createApp(ctx) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, "http://local");
     const send = (status, body, type = "text/plain; charset=utf-8") => {
-      res.writeHead(status, { "Content-Type": type });
+      res.writeHead(status, { "Content-Type": type, "X-Content-Type-Options": "nosniff", ...(send.headers ?? {}) });
       res.end(body);
     };
     try {
-      const raw = req.method === "POST" ? await readBody(req) : "";
+      const raw = req.method === "POST" || req.method === "PUT" ? await readBody(req) : "";
 
       // ── 한국AI통신에서 오는 웹훅: 반드시 서명 확인 ──
       if (req.method === "POST" && ["/voice", "/voice/step", "/sms", "/status"].includes(url.pathname)) {
@@ -62,7 +63,8 @@ export function createApp(ctx) {
           // 계정 웹훅에는 발송 결과(sent/failed)도 오므로 '받은 문자'만 처리
           if (params.Status === "received" && params.Direction === "inbound") {
             log("문자 수신", params.From, params.Body);
-            await handleSms(ctx, { from: params.From, body: params.Body });
+            // 답장이 실패해도 204로 받고 장애로 기록 (같은 문자에 대해 재시도가 와서 두 번 처리되지 않게)
+            await handleSms(ctx, { from: params.From, body: params.Body }).catch((e) => ctx.reportError?.("문자 응대", e));
           } else if (params.Status === "failed") {
             log("문자 발송 실패", params.To, params.FailureCode, params.FailureMessage);
           }
@@ -77,11 +79,12 @@ export function createApp(ctx) {
         return send(200, await sendDailyReport(ctx));
       }
       if (url.pathname === "/health") return send(200, "ok");
+      if (await adminRoutes(ctx, req, url, raw, send)) return;
 
       if (ctx.simulator) return simulatorRoutes(ctx, req, url, raw, send);
       return send(404, "not found");
     } catch (e) {
-      log("오류", e.stack ?? e);
+      ctx.reportError ? ctx.reportError(`요청 ${url.pathname}`, e) : log("오류", e.stack ?? e);
       // VoiceML 요청에서 오류가 나도 손님이 침묵 속에 있지 않게 안내 후 종료
       if (url.pathname.startsWith("/voice")) {
         return send(200, `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ko">죄송해요. 잠시 문제가 생겼어요. 문자로 예약이라고 보내 주세요.</Say><Hangup/></Response>`, "application/xml; charset=utf-8");

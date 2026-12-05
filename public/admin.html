@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>예약 관리</title>
+<style>
+  :root { --bg:#f2f4f6; --panel:#fff; --ink:#191f28; --sub:#6b7684; --line:#e5e8eb; --blue:#3182f6; --blue-weak:#e8f3ff; --red:#f04452; --red-weak:#ffeeee; --green:#03b26c; --green-weak:#e5f8ef; --amber-weak:#fff7e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif; -webkit-text-size-adjust:100%; }
+  .wrap { max-width:720px; margin:0 auto; padding:16px 16px 96px; }
+  h1 { font-size:20px; margin:4px 0 2px; }
+  .sub { color:var(--sub); font-size:13px; }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 14px; }
+  .pill { font-size:12px; padding:3px 9px; border-radius:99px; background:var(--panel); color:var(--sub); }
+  .pill.ok { background:var(--green-weak); color:var(--green); }
+  .pill.warn { background:var(--amber-weak); color:#c26e00; }
+  .panel { background:var(--panel); border-radius:20px; padding:18px; margin-bottom:12px; }
+  .panel h2 { font-size:16px; margin:0 0 12px; font-weight:600; }
+  button { font:inherit; border:0; border-radius:12px; padding:10px 14px; background:var(--bg); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--blue); color:#fff; font-weight:600; }
+  button.weak { background:var(--blue-weak); color:var(--blue); font-weight:600; }
+  button.danger { background:var(--red-weak); color:var(--red); font-weight:600; }
+  button.big { width:100%; height:52px; font-size:16px; }
+  button:disabled { opacity:.4; }
+  input, select, textarea { font:inherit; width:100%; border:1.5px solid transparent; border-radius:12px; padding:10px 12px; background:var(--bg); color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--blue); background:#fff; }
+  label { display:block; font-size:13px; color:var(--sub); margin:10px 0 4px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  .tabs { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); display:flex; padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+  .tabs button { flex:1; background:#fff; border-radius:0; padding:12px 0 14px; color:var(--sub); font-size:13px; }
+  .tabs button.on { color:var(--ink); font-weight:700; }
+  .tabs b { display:block; font-size:20px; font-weight:400; }
+  .days { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin:0 -4px 12px; }
+  .day { flex:0 0 auto; min-width:58px; padding:8px 4px; border-radius:14px; background:var(--panel); text-align:center; font-size:12px; color:var(--sub); cursor:pointer; }
+  .day b { display:block; font-size:17px; color:var(--ink); }
+  .day.on { background:var(--ink); color:#fff; } .day.on b { color:#fff; }
+  .day.closed b { color:#b0b8c1; }
+  .day .n { display:block; height:16px; font-size:11px; color:var(--blue); font-weight:700; }
+  .day.on .n { color:#9cc6ff; }
+  .item { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
+  .item:first-of-type { border-top:0; }
+  .item .t { font-weight:700; font-size:17px; width:56px; }
+  .item .m { flex:1; min-width:0; }
+  .item .m small { color:var(--sub); display:block; }
+  .item.canceled { opacity:.45; } .item.canceled .t { text-decoration:line-through; }
+  .item a { color:var(--blue); text-decoration:none; }
+  .empty { color:var(--sub); padding:12px 0; }
+  .err { background:var(--red-weak); color:var(--red); border-radius:12px; padding:10px 12px; font-size:13px; white-space:pre-wrap; margin-top:10px; }
+  .okmsg { background:var(--green-weak); color:var(--green); border-radius:12px; padding:10px 12px; font-size:13px; margin-top:10px; }
+  .hours-row { display:grid; grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:center; margin-bottom:6px; }
+  .hours-row select { min-width:0; padding:10px 8px; }
+  .hours-row span { font-weight:600; }
+  .chip { display:inline-flex; gap:6px; align-items:center; background:var(--bg); border-radius:99px; padding:4px 6px 4px 12px; margin:0 6px 6px 0; font-size:13px; }
+  .chip button { padding:2px 8px; border-radius:99px; background:#fff; }
+  .list-row { display:grid; gap:6px; margin-bottom:8px; padding-bottom:8px; border-bottom:1px dashed var(--line); }
+  .sticky-save { position:sticky; bottom:70px; margin-top:12px; }
+  .note { font-size:12px; color:var(--sub); }
+  #login { max-width:360px; margin:18vh auto 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="login" style="display:none" class="panel">
+    <h1>예약 관리</h1>
+    <p class="sub">관리 비밀번호를 넣어 주세요.</p>
+    <form id="loginForm"><input type="password" id="pw" autocomplete="current-password" placeholder="비밀번호" /><button class="primary big" style="margin-top:10px">들어가기</button></form>
+    <div id="loginErr"></div>
+  </section>
+
+  <div id="app" style="display:none">
+    <h1 id="bizName">예약 관리</h1>
+    <div class="pills" id="pills"></div>
+
+    <!-- 예약 -->
+    <section id="tab-res">
+      <div class="days" id="days"></div>
+      <div class="panel">
+        <h2 id="dayTitle"></h2>
+        <div id="dayList"></div>
+      </div>
+      <div class="panel">
+        <h2>예약 직접 넣기</h2>
+        <p class="note" style="margin-top:-6px">전화·방문으로 받은 예약을 넣으면 에이전트도 그 시간을 피해서 안내해요.</p>
+        <div class="row"><div><label>항목</label><select id="addService"></select></div><div><label>시간</label><select id="addTime"></select></div></div>
+        <label>손님 휴대폰 (선택)</label><input id="addPhone" inputmode="numeric" placeholder="01012345678" />
+        <label>메모 (선택)</label><input id="addMemo" placeholder="예: 지난번과 같은 스타일" />
+        <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="addNotify" style="width:auto" checked /> 손님께 확인 문자 보내기</label>
+        <button class="weak big" id="addBtn" style="margin-top:8px">예약 넣기</button>
+        <div id="addMsg"></div>
+      </div>
+    </section>
+
+    <!-- 설정 -->
+    <section id="tab-set" style="display:none">
+      <div class="panel">
+        <h2>기본 정보</h2>
+        <label>업장 이름</label><input id="s_name" />
+        <div class="row"><div><label>업장 번호 (한국AI통신)</label><input id="s_phoneNumber" inputmode="numeric" /></div><div><label>사장님 휴대폰</label><input id="s_ownerPhone" inputmode="numeric" /></div></div>
+        <label>주소</label><input id="s_address" />
+        <label>직원 연결 번호 (영업시간에 0번)</label><input id="s_transferNumber" inputmode="numeric" />
+      </div>
+      <div class="panel">
+        <h2>영업시간</h2>
+        <div id="hours"></div>
+        <label>쉬는 날 (공휴일 등)</label>
+        <div id="holidays"></div>
+        <div class="row"><input type="date" id="holidayInput" /><button class="weak" id="holidayAdd" style="flex:0 0 auto">추가</button></div>
+      </div>
+      <div class="panel">
+        <h2>예약 받는 방식</h2>
+        <div class="row">
+          <div><label>예약 칸 단위</label><select id="s_slotMinutes"><option value="10">10분</option><option value="15">15분</option><option value="20">20분</option><option value="30">30분</option><option value="60">60분</option></select></div>
+          <div><label>같은 시간 최대 손님</label><input id="s_capacityPerSlot" type="number" min="1" /></div>
+        </div>
+        <div class="row">
+          <div><label>며칠 앞까지 받기</label><input id="s_bookingWindowDays" type="number" min="1" /></div>
+          <div><label>최소 몇 분 뒤부터</label><input id="s_minLeadMinutes" type="number" min="0" /></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>예약 항목 <small class="note">최대 9개 · 전화 키패드 순서</small></h2>
+        <div id="services"></div>
+        <button class="weak" id="serviceAdd">+ 항목 추가</button>
+      </div>
+      <div class="panel">
+        <h2>자주 묻는 질문 <small class="note">문자에 이 단어가 있으면 답을 보냄</small></h2>
+        <div id="faq"></div>
+        <button class="weak" id="faqAdd">+ 질문 추가</button>
+      </div>
+      <div class="panel">
+        <h2>알림</h2>
+        <div class="row">
+          <div><label>아침 리포트</label><input id="s_reportTime" type="time" /></div>
+          <div><label>전날 리마인드 문자</label><input id="s_reminderTime" type="time" /></div>
+        </div>
+        <label>지난 예약 전화번호 보관 (일) — 지나면 자동 삭제</label><input id="s_retentionDays" type="number" min="1" />
+        <div class="row">
+          <div><label>알림톡 채널 ID (선택)</label><input id="s_channelId" /></div>
+          <div><label>확인 알림톡 템플릿 ID</label><input id="s_templateId" /></div>
+        </div>
+        <p class="note">알림톡을 비워 두면 확인 안내를 문자로 보내요.</p>
+      </div>
+      <div class="sticky-save"><button class="primary big" id="saveBtn">설정 저장</button></div>
+      <div id="saveMsg"></div>
+      <p style="text-align:center"><button id="resetCfg" style="background:none;color:var(--sub);font-size:13px">설정 파일 내용으로 되돌리기</button></p>
+    </section>
+
+    <!-- 상태 -->
+    <section id="tab-sys" style="display:none">
+      <div class="panel"><h2>최근 오류 (7일)</h2><div id="errors"></div></div>
+      <div class="panel"><h2>아침 리포트에 묶어 보낼 알림</h2><div id="queue"></div></div>
+      <div class="panel"><h2>동작 방식</h2><div id="modeInfo" class="sub"></div></div>
+      <button class="big" id="logout">로그아웃</button>
+    </section>
+  </div>
+</div>
+
+<nav class="tabs" id="tabs" style="display:none">
+  <button data-t="res" class="on"><b>📒</b>예약</button>
+  <button data-t="set"><b>⚙️</b>설정</button>
+  <button data-t="sys"><b>🩺</b>상태</button>
+</nav>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" })[c]);
+const WD = ["일","월","화","수","목","금","토"], KEYS = ["sun","mon","tue","wed","thu","fri","sat"];
+const ORDER = ["mon","tue","wed","thu","fri","sat","sun"];
+async function call(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/admin/login") { showLogin(); throw new Error("로그인 필요"); }
+  return { status: r.status, ...data };
+}
+const addDays = (d, n) => { const [y,m,dd] = d.split("-").map(Number); return new Date(Date.UTC(y,m-1,dd+n)).toISOString().slice(0,10); };
+const wdOf = (d) => { const [y,m,dd] = d.split("-").map(Number); return new Date(Date.UTC(y,m-1,dd)).getUTCDay(); };
+
+let S = null, selDate = null, draft = null;
+
+function showLogin() { $("login").style.display = ""; $("app").style.display = "none"; $("tabs").style.display = "none"; }
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await call("POST", "/admin/login", { password: $("pw").value });
+  if (r.ok) { $("login").style.display = "none"; load(); } else $("loginErr").innerHTML = `<div class="err">${esc(r.error)}</div>`;
+};
+$("logout").onclick = async () => { await call("POST", "/admin/logout"); showLogin(); };
+
+async function load() {
+  S = await call("GET", "/admin/api/state");
+  if (!S.cfg) return;
+  $("app").style.display = ""; $("tabs").style.display = "";
+  selDate ??= S.today;
+  $("bizName").textContent = S.cfg.name + " 예약 관리";
+  $("pills").innerHTML = [
+    `<span class="pill ${S.open ? "ok" : "warn"}">${S.open ? "영업 중" : "영업시간 밖"}</span>`,
+    `<span class="pill">오늘 ${S.stats.today}건 · 내일 ${S.stats.tomorrow}건</span>`,
+    `<span class="pill">전화: ${S.mode.voice === "ai" ? "AI 음성" : "키패드"}</span>`,
+    S.mode.dryRun ? `<span class="pill warn">문자 실제 발송 안 함</span>` : "",
+    S.errors.length ? `<span class="pill" style="background:var(--red-weak);color:var(--red)">오류 ${S.errors.length}</span>` : "",
+  ].join("");
+  renderDays(); renderDay(); renderSys();
+  if (!draft) fillSettings(S.cfg);
+}
+
+// ── 예약 ──
+function isClosed(d) { return S.cfg.holidays.includes(d) || !S.cfg.hours[KEYS[wdOf(d)]]; }
+function renderDays() {
+  const out = [];
+  for (let i = -3; i <= S.cfg.bookingWindowDays; i++) {
+    const d = addDays(S.today, i);
+    const n = S.reservations.filter((r) => r.date === d && r.status === "confirmed").length;
+    out.push(`<div class="day ${d === selDate ? "on" : ""} ${isClosed(d) ? "closed" : ""}" data-d="${d}">${i === 0 ? "오늘" : WD[wdOf(d)]}<b>${Number(d.slice(8))}</b><span class="n">${n ? n + "건" : isClosed(d) ? "휴무" : ""}</span></div>`);
+  }
+  $("days").innerHTML = out.join("");
+  $("days").querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+$("days").onclick = (e) => { const d = e.target.closest(".day")?.dataset.d; if (d) { selDate = d; renderDays(); renderDay(); } };
+
+function renderDay() {
+  const [, m, d] = selDate.split("-").map(Number);
+  $("dayTitle").textContent = `${m}월 ${d}일 ${WD[wdOf(selDate)]}요일${isClosed(selDate) ? " · 휴무" : ""}`;
+  const list = S.reservations.filter((r) => r.date === selDate);
+  const ch = { phone: "📞 전화", sms: "💬 문자", ai: "🤖 AI 전화", admin: "✍️ 직접" };
+  $("dayList").innerHTML = list.length ? list.map((r) => `
+    <div class="item ${r.status}">
+      <div class="t">${r.time}</div>
+      <div class="m"><b>${esc(r.serviceName)}</b> <span class="note">${r.code}</span>
+        <small>${r.phone ? `<a href="tel:${r.phone}">${r.phone}</a>` : "번호 없음"} · ${ch[r.channel] ?? r.channel}${r.memo ? " · " + esc(r.memo) : ""}${r.status === "canceled" ? " · 취소됨" : ""}</small></div>
+      ${r.status === "confirmed" ? `<button class="danger" data-cancel="${r.code}">취소</button>` : ""}
+    </div>`).join("") : `<div class="empty">예약이 없어요</div>`;
+  $("addService").innerHTML = S.cfg.services.map((s) => `<option value="${s.id}">${esc(s.name)} (${s.minutes}분)</option>`).join("");
+  loadSlots();
+}
+$("dayList").onclick = async (e) => {
+  const code = e.target.dataset.cancel; if (!code) return;
+  const r = S.reservations.find((x) => x.code === code);
+  if (!confirm(`${r.time} ${r.serviceName} 예약을 취소할까요?`)) return;
+  const notify = r.phone ? confirm("손님께 취소 문자를 보낼까요?") : false;
+  await call("POST", `/admin/api/reservations/${code}/cancel`, { notify });
+  load();
+};
+async function loadSlots() {
+  const r = await call("GET", `/admin/api/slots?date=${selDate}&serviceId=${$("addService").value}`);
+  $("addTime").innerHTML = r.slots.length ? r.slots.map((t) => `<option>${t}</option>`).join("") : `<option value="">빈 시간 없음</option>`;
+}
+$("addService").onchange = loadSlots;
+$("addBtn").onclick = async () => {
+  const body = { serviceId: $("addService").value, date: selDate, time: $("addTime").value, phone: $("addPhone").value.replace(/\D/g, ""), memo: $("addMemo").value, notify: $("addNotify").checked };
+  let r = await call("POST", "/admin/api/reservations", body);
+  if (r.needForce && confirm(r.error)) r = await call("POST", "/admin/api/reservations", { ...body, force: true });
+  $("addMsg").innerHTML = r.ok ? `<div class="okmsg">${r.reservation.code} 예약을 넣었어요.</div>` : r.error ? `<div class="err">${esc(r.error)}</div>` : "";
+  if (r.ok) { $("addPhone").value = ""; $("addMemo").value = ""; load(); }
+};
+
+// ── 설정 ──
+function fillSettings(c) {
+  draft = structuredClone(c);
+  for (const k of ["name","phoneNumber","ownerPhone","address","transferNumber","slotMinutes","capacityPerSlot","bookingWindowDays","minLeadMinutes","reportTime","reminderTime","retentionDays"]) $("s_" + k).value = c[k] ?? "";
+  $("s_channelId").value = c.alimtalk?.channelId ?? ""; $("s_templateId").value = c.alimtalk?.confirmTemplateId ?? "";
+  renderHours(); renderHolidays(); renderServices(); renderFaq();
+}
+const HALF = Array.from({ length: 48 }, (_, i) => String(Math.floor(i / 2)).padStart(2, "0") + (i % 2 ? ":30" : ":00"));
+function timeSelect(k, i, h) {
+  if (!h) return `<select disabled><option>휴무</option></select>`;
+  const opts = HALF.includes(h[i]) ? HALF : [...HALF, h[i]].sort();
+  return `<select data-h="${k}" data-i="${i}">${opts.map((t) => `<option ${t === h[i] ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+}
+function renderHours() {
+  $("hours").innerHTML = ORDER.map((k) => {
+    const h = draft.hours[k];
+    return `<div class="hours-row"><span>${WD[KEYS.indexOf(k)]}</span>
+      ${timeSelect(k, 0, h)}
+      ${timeSelect(k, 1, h)}
+      <label style="margin:0;display:flex;gap:4px;align-items:center;color:var(--ink)"><input type="checkbox" data-off="${k}" style="width:auto" ${h ? "" : "checked"} />휴무</label></div>`;
+  }).join("");
+}
+$("hours").onchange = (e) => {
+  const off = e.target.dataset.off, k = e.target.dataset.h;
+  if (off) { draft.hours[off] = e.target.checked ? null : ["10:00", "20:00"]; renderHours(); }
+  if (k) draft.hours[k][Number(e.target.dataset.i)] = e.target.value;
+};
+function renderHolidays() {
+  $("holidays").innerHTML = draft.holidays.length ? draft.holidays.sort().map((d) => `<span class="chip">${d}<button data-rm="${d}">✕</button></span>`).join("") : `<p class="note">없음</p>`;
+}
+$("holidays").onclick = (e) => { const d = e.target.dataset.rm; if (d) { draft.holidays = draft.holidays.filter((x) => x !== d); renderHolidays(); } };
+$("holidayAdd").onclick = () => { const v = $("holidayInput").value; if (v && !draft.holidays.includes(v)) draft.holidays.push(v); renderHolidays(); };
+function renderServices() {
+  $("services").innerHTML = draft.services.map((s, i) => `<div class="list-row"><div class="row">
+    <span style="flex:0 0 26px;font-weight:700">${i + 1}</span>
+    <input data-sv="${i}" data-f="name" value="${esc(s.name)}" placeholder="항목 이름" />
+    <select data-sv="${i}" data-f="minutes" style="flex:0 0 110px">${[10,15,20,30,45,60,90,120,150,180,240].map((m) => `<option value="${m}" ${m === s.minutes ? "selected" : ""}>${m}분</option>`).join("")}</select>
+    <button data-svrm="${i}" style="flex:0 0 auto">✕</button></div></div>`).join("");
+}
+$("services").onchange = (e) => { const i = e.target.dataset.sv; if (i !== undefined) draft.services[i][e.target.dataset.f] = e.target.dataset.f === "minutes" ? Number(e.target.value) : e.target.value; };
+$("services").onclick = (e) => { const i = e.target.dataset.svrm; if (i !== undefined && confirm("이 항목을 뺄까요?")) { draft.services.splice(i, 1); renderServices(); } };
+$("serviceAdd").onclick = () => { if (draft.services.length >= 9) return alert("항목은 9개까지예요 (전화 키패드 1~9번)."); draft.services.push({ id: "s" + Date.now().toString(36), name: "", minutes: 30 }); renderServices(); };
+function renderFaq() {
+  $("faq").innerHTML = draft.faq.map((f, i) => `<div class="list-row">
+    <div class="row"><input data-fq="${i}" data-f="keywords" value="${esc(f.keywords.join(", "))}" placeholder="단어 (쉼표로 구분) 예: 주차, 차" /><button data-fqrm="${i}" style="flex:0 0 auto">✕</button></div>
+    <textarea data-fq="${i}" data-f="answer" rows="2" placeholder="보낼 답">${esc(f.answer)}</textarea></div>`).join("");
+}
+$("faq").onchange = (e) => { const i = e.target.dataset.fq; if (i === undefined) return; const f = e.target.dataset.f; draft.faq[i][f] = f === "keywords" ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value; };
+$("faq").onclick = (e) => { const i = e.target.dataset.fqrm; if (i !== undefined) { draft.faq.splice(i, 1); renderFaq(); } };
+$("faqAdd").onclick = () => { draft.faq.push({ keywords: [], answer: "" }); renderFaq(); };
+
+$("saveBtn").onclick = async () => {
+  const c = structuredClone(draft);
+  for (const k of ["name","phoneNumber","ownerPhone","address","transferNumber","reportTime","reminderTime"]) c[k] = $("s_" + k).value.trim();
+  for (const k of ["phoneNumber","ownerPhone","transferNumber"]) c[k] = c[k].replace(/\D/g, "") || undefined;
+  for (const k of ["slotMinutes","capacityPerSlot","bookingWindowDays","minLeadMinutes","retentionDays"]) c[k] = Number($("s_" + k).value);
+  c.alimtalk = { channelId: $("s_channelId").value.trim(), confirmTemplateId: $("s_templateId").value.trim() };
+  c.services = c.services.filter((s) => s.name.trim());
+  c.faq = c.faq.filter((f) => f.keywords.length && f.answer.trim());
+  const r = await call("PUT", "/admin/api/settings", { cfg: c });
+  $("saveMsg").innerHTML = r.ok ? `<div class="okmsg">저장했어요. 다음 전화·문자부터 바로 적용돼요.</div>` : `<div class="err">${esc(r.error)}</div>`;
+  if (r.ok) { draft = null; load(); }
+};
+$("resetCfg").onclick = async () => { if (!confirm("관리 화면에서 고친 설정을 지우고 설정 파일 내용으로 되돌릴까요?")) return; await call("POST", "/admin/api/settings/reset"); draft = null; load(); };
+
+// ── 상태 ──
+function renderSys() {
+  $("errors").innerHTML = S.errors.length ? S.errors.map((e) => `<div class="err" style="margin:0 0 6px">${new Date(e.at).toLocaleString("ko-KR")}\n${esc(e.where)} — ${esc(e.message)}</div>`).join("") : `<div class="empty">오류가 없어요 👍</div>`;
+  $("queue").innerHTML = S.ownerQueue.length ? S.ownerQueue.map((q) => `<div class="item"><div class="m">${esc(q.text)}<small>${new Date(q.at).toLocaleString("ko-KR")}</small></div></div>`).join("") : `<div class="empty">없어요</div>`;
+  $("modeInfo").innerHTML = `전화 응대: ${S.mode.voice === "ai" ? "AI 음성 (말로 예약)" : "키패드 메뉴 (VoiceML)"}<br>문자 발송: ${S.mode.dryRun ? "드라이런 — 보낼 요청만 기록" : "실제 발송"}<br>아침 리포트 ${S.cfg.reportTime} · 전날 리마인드 ${S.cfg.reminderTime} · 전화번호 보관 ${S.cfg.retentionDays}일`;
+}
+
+document.getElementById("tabs").onclick = (e) => {
+  const t = e.target.closest("button")?.dataset.t; if (!t) return;
+  for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.t === t);
+  for (const k of ["res","set","sys"]) $("tab-" + k).style.display = k === t ? "" : "none";
+  window.scrollTo(0, 0);
+};
+
+load().catch(() => {});
+</script>
+</body>
+</html>

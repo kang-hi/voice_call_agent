@@ -42,6 +42,11 @@ export function validateConfig(c) {
   need(Number.isInteger(c.capacityPerSlot) && c.capacityPerSlot >= 1, "capacityPerSlot(같은 시간에 받을 수 있는 손님 수)은 1 이상이어야 해요.");
   c.bookingWindowDays ??= 14;
   c.minLeadMinutes ??= 60;
+  c.reportTime ??= "09:00";     // 사장님 아침 리포트
+  c.reminderTime ??= "18:00";   // 전날 리마인드 문자
+  c.retentionDays ??= 90;       // 지난 예약의 전화번호 보관 기간 (개인정보 파기)
+  need(HHMM.test(c.reportTime) && HHMM.test(c.reminderTime), "reportTime·reminderTime은 \"09:00\"처럼 적어 주세요.");
+  need(Number.isInteger(c.retentionDays) && c.retentionDays >= 1, "retentionDays(전화번호 보관 일수)는 1 이상이어야 해요.");
 
   need(Array.isArray(c.services) && c.services.length >= 1 && c.services.length <= 9, "services(예약 항목)는 1~9개여야 해요. (전화 키패드 1~9번에 하나씩)");
   for (const s of c.services ?? []) {

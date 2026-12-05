@@ -46,7 +46,7 @@ export async function sendDailyReport(ctx) {
   const t = now();
   const today = toKst(t).date;
   const since = t.getTime() - 24 * 60 * 60 * 1000;
-  const recent = store.data.log.filter((l) => Date.parse(l.at) >= since);
+  const recent = store.logsSince(new Date(since).toISOString());
   const count = (type) => recent.filter((l) => l.type === type).length;
   const todays = store.reservations
     .filter((r) => r.status === "confirmed" && r.date === today)
@@ -65,4 +65,19 @@ export async function sendDailyReport(ctx) {
   const body = lines.join("\n");
   if (cfg.ownerPhone) await client.sendMessage({ to: cfg.ownerPhone, from: cfg.phoneNumber, body, subject: "운영 리포트" });
   return body;
+}
+
+/** 전날 리마인드 — 내일 예약이 있는 손님께 한 번씩 */
+export async function sendReminders(ctx) {
+  const { cfg, client, store, now } = ctx;
+  const t = now();
+  const tomorrow = addDays(toKst(t).date, 1);
+  let sent = 0;
+  for (const r of store.toRemind(tomorrow)) {
+    const body = `[${cfg.name}] 내일 ${shortDate(r.date)} ${sayTime(r.time)} ${r.serviceName} 예약이 있어요(${r.code}). 못 오시게 되면 이 번호로 '취소'라고 답장 주세요.`;
+    await client.sendMessage({ to: r.phone, from: cfg.phoneNumber, body });
+    store.markReminded(r.code, t);
+    sent++;
+  }
+  return sent;
 }
