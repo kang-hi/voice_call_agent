@@ -16,6 +16,8 @@ export async function startAiAgent(ctx) {
     from: ctx.cfg.phoneNumber,
     session: new OpenAIRealtime({
       systemPrompt: systemPrompt(ctx.cfg),
+      // 기본은 SDK 기본 모델. 비용을 줄이려면 OPENAI_REALTIME_MODEL=gpt-realtime-2.1-mini (약 1/3 가격, docs/COSTS.md)
+      ...(process.env.OPENAI_REALTIME_MODEL ? { model: process.env.OPENAI_REALTIME_MODEL } : {}),
       voice: "marin",
       language: "ko",
       transcriptionPrompt: `${ctx.cfg.name}, 예약, 취소, 변경, ${ctx.cfg.services.map((s) => s.name).join(", ")}`,
