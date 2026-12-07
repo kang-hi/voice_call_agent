@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { loadConfig, validateConfig } from "../src/config.js";
 import { availableDays, availableSlots, isOpenNow } from "../src/schedule.js";
-import { isFreshTimestamp, signWebhook, verifyWebhook } from "../src/koreaaitel.js";
+import { KoreaAITelClient, isFreshTimestamp, signWebhook, smsBytes, splitSms, SMS_MAX_BYTES, verifyWebhook } from "../src/koreaaitel.js";
 import { parseBookingText } from "../src/sms-flow.js";
 import { josa } from "../src/korean.js";
 import { parseXml, response, say, gather } from "../src/voiceml.js";
@@ -89,4 +89,31 @@ test("VoiceML 만들기·읽기, 특수문자 이스케이프", () => {
 
 test("설정 파일 오류는 한국어로 알려 줌", () => {
   assert.throws(() => validateConfig({ name: "x", phoneNumber: "123", hours: {}, slotMinutes: 7, capacityPerSlot: 0, services: [] }), /phoneNumber[\s\S]*slotMinutes[\s\S]*capacityPerSlot[\s\S]*services/);
+});
+
+test("문자 나누기: 90바이트 안으로 끊고, 줄바꿈에서 우선 끊는다", () => {
+  assert.equal(smsBytes("가a1"), 4);
+  const long = "[하늘 헤어살롱] 예약을 도와드릴게요.\n원하시는 시술 번호를 답장해 주세요.\n1 커트 30분\n2 펌 120분\n3 염색 90분\n4 두피 클리닉 60분";
+  const parts = splitSms(long);
+  assert.ok(parts.length >= 2);
+  for (const p of parts) assert.ok(smsBytes(p) <= SMS_MAX_BYTES - 7, p);
+  assert.equal(parts.join(" ").replace(/\s+/g, ""), long.replace(/\s+/g, ""));
+});
+
+test("LMS 미지원(422 type_not_supported)이면 SMS 여러 통으로 나눠 보내고, 그다음부턴 바로 나눈다", async () => {
+  const sent = [];
+  const fetchImpl = async (url, opt) => {
+    const b = JSON.parse(opt.body);
+    if (smsBytes(b.Body) > SMS_MAX_BYTES) return new Response(JSON.stringify({ code: "type_not_supported", error: "LMS 미지원" }), { status: 422 });
+    sent.push(b.Body);
+    return new Response(JSON.stringify({ ok: true }), { status: 201 });
+  };
+  const c = new KoreaAITelClient({ apiKey: "k", accountId: "a", fetchImpl });
+  const long = "가나다라마바사아자차카타파하 ".repeat(8);
+  const r = await c.sendMessage({ to: "01000000000", from: "07000000000", body: long });
+  assert.ok(r.split >= 2);
+  assert.ok(sent.every((b) => smsBytes(b) <= SMS_MAX_BYTES) && sent[0].startsWith("(1/"));
+  const before = c.outbox.length;
+  await c.sendMessage({ to: "01000000000", from: "07000000000", body: long });
+  assert.equal(c.outbox.length - before, r.split); // 거절 시도 없이 바로 나눔
 });

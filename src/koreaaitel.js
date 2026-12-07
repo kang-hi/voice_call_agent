@@ -41,9 +41,30 @@ export class KoreaAITelClient {
     return json;
   }
 
-  /** 문자 발송 — 90바이트(한글 45자)를 넘으면 플랫폼이 LMS로 자동 전환 */
-  sendMessage({ to, from, body, subject }) {
-    return this.request("POST", "/messages", { To: to, From: from, Body: body, ...(subject ? { Subject: subject } : {}) });
+  /**
+   * 문자 발송 — 90바이트(한글 45자)를 넘으면 플랫폼이 LMS로 자동 전환.
+   * 계정이 LMS를 못 쓰면(체험 계정 등, 422 type_not_supported) 짧은 SMS 여러 통으로 나눠 보낸다.
+   * 한 번 거절되면 그 뒤로는 처음부터 나눠 보낸다.
+   */
+  async sendMessage({ to, from, body, subject }) {
+    if (this.lmsUnsupported && smsBytes(body) > SMS_MAX_BYTES) return this.sendSplit({ to, from, body });
+    try {
+      return await this.request("POST", "/messages", { To: to, From: from, Body: body, ...(subject ? { Subject: subject } : {}) });
+    } catch (e) {
+      if (e.code !== "type_not_supported" || smsBytes(body) <= SMS_MAX_BYTES) throw e;
+      this.lmsUnsupported = true;
+      return this.sendSplit({ to, from, body });
+    }
+  }
+
+  async sendSplit({ to, from, body }) {
+    const parts = splitSms(body);
+    const results = [];
+    for (let i = 0; i < parts.length; i++) {
+      const text = parts.length > 1 ? `(${i + 1}/${parts.length}) ${parts[i]}` : parts[i];
+      results.push(await this.request("POST", "/messages", { To: to, From: from, Body: text }));
+    }
+    return { split: parts.length, results };
   }
 
   /** 알림톡 — 실패하면 치환된 본문이 문자로 대체 발송됨(Fallback 생략 시) */
@@ -60,6 +81,35 @@ export class KoreaAITelClient {
   createWebhook({ url, events }) {
     return this.request("POST", "/webhooks", { url, events });
   }
+}
+
+/** SMS 한 통 한도 (EUC-KR 기준 90바이트: 한글 2, 영문·숫자 1) */
+export const SMS_MAX_BYTES = 90;
+const PART_PREFIX_BYTES = 7; // "(1/3) " 자리
+
+export function smsBytes(text) {
+  let n = 0;
+  for (const ch of String(text)) n += ch.codePointAt(0) > 127 ? 2 : 1;
+  return n;
+}
+
+/** 긴 글을 SMS 크기로 나눈다 — 줄바꿈·띄어쓰기에서 끊고, 안 되면 글자 단위로 */
+export function splitSms(text, max = SMS_MAX_BYTES - PART_PREFIX_BYTES) {
+  const parts = [];
+  let cur = "";
+  const words = String(text).split(/(\n| )/);
+  const push = () => { const t = cur.trim(); if (t) parts.push(t); cur = ""; };
+  for (const w of words) {
+    if (smsBytes(cur + w) <= max) { cur += w; continue; }
+    push();
+    if (smsBytes(w) <= max) { cur = w === "\n" || w === " " ? "" : w; continue; }
+    for (const ch of w) {
+      if (smsBytes(cur + ch) > max) push();
+      cur += ch;
+    }
+  }
+  push();
+  return parts;
 }
 
 function safeJson(t) {
