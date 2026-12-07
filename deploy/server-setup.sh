@@ -17,6 +17,17 @@ DATA_DIR=/var/lib/voice-agent
 ENV_FILE=/etc/voice-agent.env
 
 export DEBIAN_FRONTEND=noninteractive
+
+# 메모리 512MB 서버는 패키지 설치 중 메모리 부족으로 죽는다 → 스왑 1GB를 먼저 만든다
+if ! swapon --show | grep -q /swapfile; then
+  fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+dpkg --configure -a || true
 apt-get update -y
 apt-get install -y ca-certificates curl gnupg git debian-keyring debian-archive-keyring apt-transport-https
 
