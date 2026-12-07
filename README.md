@@ -152,24 +152,31 @@ AI    → create_reservation(...)  → 확인 문자 발송, 사장님 알림
 
 ---
 
-## 실제 번호로 운영하기 (Railway)
+## 실제 번호로 운영하기 (한국 리전 서버)
 
-서버는 24시간 켜져 있어야 합니다(밤 전화·1분마다 도는 예약 작업). Railway 기준이며, Node가 도는 곳이면 어디든 같습니다.
+서버는 24시간 켜져 있어야 하고(밤 전화·1분마다 도는 예약 작업), **반드시 국내 IP**여야 합니다. 한국AI통신은 국외 IP에서 보내는 문자를 `403 overseas_ip_blocked`로 막습니다 — 처음엔 Railway(싱가포르)에 올렸다가 전화는 되는데 문자만 안 나가서 옮겼습니다. 지금은 **AWS Lightsail 서울**(Ubuntu 24.04, 512MB)에서 돌고 있습니다.
 
 1. **한국AI통신**에서 번호를 받고, 대시보드 › 개발자에서 **API 키 · Account ID · Webhook Signing Secret**을 확인합니다.
-2. **Railway**에 이 저장소로 서비스를 만들고(시작 명령 `npm start`), **볼륨**을 `/data`에 붙입니다. 예약 장부(SQLite)가 재배포 때 지워지지 않게 하기 위함입니다.
-3. 환경변수(`.env.example` 참고)를 Railway 변수 화면에 넣습니다. 키는 코드·저장소에 넣지 않습니다.
-   - `KOREAAITEL_API_KEY` `KOREAAITEL_ACCOUNT_ID` `KOREAAITEL_WEBHOOK_SIGNING_SECRET`
-   - `PUBLIC_URL` = Railway가 준 `https://…` 주소 (한국AI통신에 등록할 주소와 글자까지 같아야 서명이 맞음)
-   - `ADMIN_PASSWORD` `DATA_DIR=/data` `VOICE_MODE=keypad` (AI 음성이면 `ai` + `OPENAI_API_KEY`)
-4. 번호와 웹훅을 연결합니다. 먼저 계획만 보고, 맞으면 `--yes`:
+2. 한국 리전 리눅스 서버를 만들고 설치 스크립트를 실행합니다 (Lightsail이면 '시작 스크립트'에 넣으면 첫 부팅 때 자동 실행):
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/kang-hi/voice_call_agent/main/deploy/server-setup.sh | sudo bash
+   ```
+   스왑 1GB(512MB 서버에서 설치 중 메모리 부족 방지) → Node 22 → 저장소 → systemd 서비스(`voice-agent`, 실패 시 재시작) → Caddy HTTPS를 차례로 설치합니다. 도메인이 없으면 `<공인IP>.sslip.io`로 인증서를 받습니다. 방화벽에 **443** 포트를 열어 둡니다.
+3. `/etc/voice-agent.env`에 키를 넣고 `sudo systemctl restart voice-agent`. 키는 코드·저장소에 넣지 않습니다.
+   - `KOREAAITEL_API_KEY` `KOREAAITEL_ACCOUNT_ID` `KOREAAITEL_WEBHOOK_SIGNING_SECRET` `ADMIN_PASSWORD`
+   - `PUBLIC_URL` · `DATA_DIR` · `PORT`는 스크립트가 채웁니다 (`PUBLIC_URL`은 한국AI통신에 등록할 주소와 글자까지 같아야 서명이 맞음)
+4. `/admin` → 설정에서 업장 번호·사장님 휴대폰·직원 연결 번호를 저장합니다 (공개 저장소에 실제 번호를 두지 않으려고 설정 파일엔 예시 번호만 있음).
+5. 번호와 웹훅을 연결합니다. 먼저 계획만 보고, 맞으면 `--yes`:
    ```bash
    npm run setup-number
    npm run setup-number -- --yes
    ```
    - `PUT /numbers/{업장번호}` → `routingType: webhook`, `webhookUrl: {PUBLIC_URL}/voice` (AI 음성 모드면 이 단계의 번호 연결은 건너뜀 — SDK가 통화를 받음)
    - `POST /webhooks` → `{PUBLIC_URL}/sms`, 이벤트 `message.received`, `message.failed`
-5. `https://…/health`가 `ok`인지, `/admin`에 로그인되는지 확인하고, 업장 번호로 전화·문자를 한 번씩 해 봅니다.
+6. `https://…/health`가 `ok`인지, `/admin`에 로그인되는지 확인하고, 업장 번호로 전화·문자를 한 번씩 해 봅니다.
+7. 코드 업데이트: `sudo -u voiceagent git -C /opt/voice-agent pull && sudo systemctl restart voice-agent`
+
+체험 계정처럼 **장문 문자(LMS)를 못 쓰는 계정**이면 90바이트(한글 45자)를 넘는 답장이 `422 type_not_supported`로 거절됩니다. 그러면 줄바꿈·띄어쓰기에서 끊어 `(1/3)`처럼 SMS 여러 통으로 나눠 보내고, 그 뒤로는 처음부터 나눕니다.
 
 아침 리포트·전날 리마인드·개인정보 파기는 **서버 안에서** 1분마다 시각을 보고 돌립니다(외부 크론 불필요). 서버가 재시작돼도 '오늘 이미 했는지'를 DB에 적어 두어 두 번 보내지 않고, 놓쳤으면 3시간 안에는 늦게라도 보냅니다.
 
@@ -232,7 +239,7 @@ test/                    단위 · 전화·문자 흐름 · 관리 화면·예�
 
 ## 한계와 다음 단계
 
-- **실제 한국AI통신 계정으로는 아직 시험하지 않았습니다.** 공개 문서·SDK(0.68.0) 타입 정의대로 구현했고, 같은 형식의 서명 웹훅과 도구 단위 테스트로 확인했습니다. 실제 번호 연결 뒤 통화 녹화를 덧붙일 예정입니다.
+- **실제 계정·번호(070)로 시험했습니다 (2026-12-07).** 전화 키패드 예약 → 장부 저장, 문자 `예약` 대화 → 답장까지 확인했습니다. 시험하며 국외 IP 문자 차단(→ 한국 서버로 이전)과 LMS 미지원(→ SMS 분할)을 고쳤습니다. 통화 녹화는 덧붙일 예정입니다.
 - AI 음성 모드는 SDK가 도구에 '어느 통화인지'를 넘기지 않아, 진행 중 통화의 발신 번호를 따로 기억합니다. 그래서 **한 번호의 동시 통화 2건 이상**이면 번호가 필요한 도구(예약·취소)가 거절됩니다. 작은 업장엔 충분하고, 늘릴 땐 통화별 세션을 나누면 됩니다.
 - AI 모드의 첫 인사·항목 안내 문구는 서버 시작 때 만듭니다. 관리 화면에서 항목을 바꿔도 모델은 매 통화 `get_business_info`로 새 값을 읽지만, 음성 인식 힌트까지 바꾸려면 재시작이 필요합니다.
 - 문자 문장 해석은 규칙 기반입니다(`내일`, `12/9`, `오후 3시 반`, `14:30` 등). 정해진 업무라 결과가 매번 같고 비용이 없습니다.

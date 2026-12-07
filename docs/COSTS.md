@@ -3,7 +3,7 @@
 > 요금 출처 (모두 부가세 포함 원화는 한국AI통신, 달러는 해외 서비스)
 > - 한국AI통신 요금표 https://koreaaitel.com/pricing — 페이지 표시 확인일 **2026-11-24**
 > - OpenAI 요금 https://developers.openai.com/api/docs/pricing (Realtime & Audio) · 토큰 환산 https://developers.openai.com/api/docs/guides/realtime-costs
-> - Railway 요금 https://railway.com/pricing
+> - AWS Lightsail 요금 https://aws.amazon.com/lightsail/pricing/ (서울 리전 서버 만들기 화면에서 2026-12-07 확인: 512MB $5 · 1GB $7)
 >
 > 환율은 **1달러 = 1,400원**으로 계산했습니다. 요금은 바뀔 수 있으니 계약 전에 다시 확인하세요.
 
@@ -21,8 +21,10 @@
 | 전날 리마인드 (LMS) | 180건 × 39.6원 | 7,128원 |
 | 취소 안내 (LMS) | 20건 × 39.6원 | 792원 |
 | 사장님 알림 (SMS) | 30건 → 포함 50건 안 | 0원 |
-| 서버 (Railway Hobby) | $5 정액 (작은 상시 서버는 포함 크레딧 $5 안) | 약 7,000원 |
+| 서버 (AWS Lightsail 서울 512MB) | $5 정액 — 문자 발송은 국내 IP만 허용돼 한국 리전 필수 | 약 7,000원 |
 | **합계** | | **약 2만 9천 원** |
+
+체험 계정은 장문 문자(LMS)를 못 써서 긴 안내가 SMS 2~3통으로 나뉘어 나갑니다(서버가 자동 분할). 위 LMS 금액은 정식 요금제 기준입니다.
 
 **알림톡을 쓰면** 확인 안내가 건당 14.3원이 되어(LMS 39.6원 대비) 200건 기준 약 5천 원 줄어 **약 2만 4천 원**입니다. 카카오 채널과 검수된 템플릿이 필요합니다(관리 화면 설정에 ID 입력). 리마인드·취소 안내도 템플릿을 만들면 같은 방식으로 더 줄일 수 있습니다.
 
